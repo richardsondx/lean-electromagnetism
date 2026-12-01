@@ -1,5 +1,10 @@
 # lean-electromagnetism
 
+[![Lean](https://github.com/richardsondx/lean-electromagnetism/actions/workflows/lean.yml/badge.svg)](https://github.com/richardsondx/lean-electromagnetism/actions/workflows/lean.yml)
+[![Lean 4](https://img.shields.io/badge/Lean-v4.23.0-blue)](https://github.com/leanprover/lean4/releases/tag/v4.23.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+
 Electromagnetism in standalone Lean core, with no Mathlib import. It proves real theorems in an abstract finite-dimensional model. It builds abstract scalars and 3-vectors, dot and cross products, div and curl, charge density and current, scalar and vector potentials, and the E and B fields. Lean checks every theorem.
 
 ## Part of Physics in Lean
