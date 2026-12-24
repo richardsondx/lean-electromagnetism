@@ -427,6 +427,329 @@ theorem energy_nonneg (vi : VecInner s) (m : MaxwellSystem d)
 
 end Theorems
 
+section PlaneWaveSpeed
+
+variable {R : Type u} {s : Scalars R} {v : Vops R (V3 R) s} {d : DiffOps s v}
+
+/-!
+### Plane wave speed, Tier 2 unit T-EM
+
+Named results: a plane wave in vacuum Maxwell theory travels at
+the speed `c` fixed by `c^2 = 1 / (mu0 * eps0)`: the dispersion
+relation `omega^2 = c^2 * k^2` and the phase speed `omega / k = c`
+(in squared form). Griffiths, Introduction to Electrodynamics,
+Chapter 9, and Jackson, Classical Electrodynamics, Chapter 7.
+
+The pilot proves the wave-speed relation `wave_speed` for the
+constants alone. This section proves the plane-wave step.
+
+Setting, stated plainly. The wave travels in the `+x` direction:
+the wave vector is `waveVectorX s k = (k, 0, 0)`. The fields `E`
+and `B` are the fields of a vacuum Maxwell system `m` (the mode
+equations below are the vacuum content used here; `J` and `rho`
+do not enter the mode algebra). For a harmonic mode, Faraday's
+law `curl E = - dt B` and Ampere's law
+`curl B = mu0 * eps0 * dt E` reduce, with the pilot's sign
+conventions and the phase convention of Griffiths Chapter 9, to
+the two mode equations used as hypotheses in every theorem here:
+
+- `hF : cross p E = omega • B`, where `p = waveVectorX s k`,
+- `hA : cross p B = - (mu0 * eps0 * omega) • E`.
+
+These are hypotheses, not proved facts: no harmonic field, no
+trigonometric or exponential mode, and no spatial derivative
+operator on `R^3` is constructed in this file. That is gap G1
+and G3 of GAP-v01.md, and it stays open. What this section
+proves is everything that follows from the mode equations by
+the pilot's own algebra: transversality of both fields is
+derived (not assumed), the dispersion scalar identity
+`k^2 = mu0 * eps0 * omega^2` is derived by composing the two
+mode equations and cancelling a nonzero field component, and
+the wave-speed and phase-speed facts then follow from the
+pilot's `wave_speed`.
+-/
+
+/-- Subtraction of zero, on the right. -/
+theorem pw_sub_zero (a : R) : s.sub a s.zero = a := by
+  rw [s.sub_eq_add_neg, s.neg_zero, s.add_zero]
+
+/-- Subtraction of a value from zero is its negation. -/
+theorem pw_zero_sub (a : R) : s.sub s.zero a = s.neg a := by
+  rw [s.sub_eq_add_neg, s.zero_add]
+
+/-- A value minus itself is zero. -/
+theorem pw_sub_self (a : R) : s.sub a a = s.zero := by
+  rw [s.sub_eq_add_neg, s.add_neg_cancel]
+
+/-- A negated value is zero only when the value is zero. -/
+theorem pw_eq_zero_of_neg_eq_zero {a : R} (h : s.neg a = s.zero) : a = s.zero := by
+  calc a = s.neg (s.neg a) := (s.neg_neg a).symm
+    _ = s.neg s.zero := by rw [h]
+    _ = s.zero := s.neg_zero
+
+/-- Right cancellation of a nonzero scalar factor. -/
+theorem pw_mul_cancel_right {a b c : R} (h : s.mul a c = s.mul b c)
+    (hc : c ≠ s.zero) : a = b := by
+  have h0 : s.sub (s.mul a c) (s.mul b c) = s.zero := by
+    rw [h, pw_sub_self]
+  have h1 : s.mul (s.sub a b) c = s.zero := by
+    rw [s.sub_mul]
+    exact h0
+  have h2 : s.sub a b = s.zero := by
+    cases s.mul_eq_zero _ _ h1 with
+    | inl h => exact h
+    | inr h => exact absurd h hc
+  have h3 : s.add a (s.neg b) = s.zero := by
+    rw [← s.sub_eq_add_neg]
+    exact h2
+  calc a = s.add a s.zero := (s.add_zero a).symm
+    _ = s.add a (s.add (s.neg b) b) := by rw [s.neg_add_cancel]
+    _ = s.add (s.add a (s.neg b)) b := (s.add_assoc a (s.neg b) b).symm
+    _ = s.add s.zero b := by rw [h3]
+    _ = b := s.zero_add b
+
+/-- The four-factor middle swap: `(a*b)*(c*d) = (a*c)*(b*d)`. -/
+theorem pw_mul_mul_mul (a b c d : R) :
+    s.mul (s.mul a b) (s.mul c d) = s.mul (s.mul a c) (s.mul b d) := by
+  calc s.mul (s.mul a b) (s.mul c d) = s.mul a (s.mul b (s.mul c d)) :=
+        s.mul_assoc a b (s.mul c d)
+    _ = s.mul a (s.mul (s.mul b c) d) := by rw [← s.mul_assoc b c d]
+    _ = s.mul a (s.mul (s.mul c b) d) := by rw [s.mul_comm b c]
+    _ = s.mul a (s.mul c (s.mul b d)) := by rw [s.mul_assoc c b d]
+    _ = s.mul (s.mul a c) (s.mul b d) := (s.mul_assoc a c (s.mul b d)).symm
+
+/-- The wave vector for travel in the `+x` direction: `(k, 0, 0)`. -/
+def waveVectorX (t : Scalars R) (k : R) : V3 R :=
+  fun i => if i = 0 then k else t.zero
+
+/-- The 0-component of the wave vector is `k`. -/
+theorem waveVectorX_zero (k : R) : waveVectorX s k 0 = k :=
+  if_pos rfl
+
+/-- The 1-component of the wave vector is zero. -/
+theorem waveVectorX_one (k : R) : waveVectorX s k 1 = s.zero :=
+  if_neg (by decide)
+
+/-- The 2-component of the wave vector is zero. -/
+theorem waveVectorX_two (k : R) : waveVectorX s k 2 = s.zero :=
+  if_neg (by decide)
+
+/-- The 0-component of `p × E` is zero: the first transversality input. -/
+theorem cross_waveVectorX_zero (k : R) (E : V3 R) :
+    cross s (waveVectorX s k) E 0 = s.zero := by
+  rw [cross_zero, waveVectorX_one, waveVectorX_two, s.zero_mul, s.zero_mul,
+    pw_sub_self]
+
+/-- The 1-component of `p × E` is `-(k * E 2)`. -/
+theorem cross_waveVectorX_one (k : R) (E : V3 R) :
+    cross s (waveVectorX s k) E 1 = s.neg (s.mul k (E 2)) := by
+  rw [cross_one, waveVectorX_two, waveVectorX_zero, s.zero_mul, pw_zero_sub]
+
+/-- The 2-component of `p × E` is `k * E 1`. -/
+theorem cross_waveVectorX_two (k : R) (E : V3 R) :
+    cross s (waveVectorX s k) E 2 = s.mul k (E 1) := by
+  rw [cross_two, waveVectorX_zero, waveVectorX_one, s.zero_mul, pw_sub_zero]
+
+/-- The dot product of the wave vector with a field is `k` times
+    the field's 0-component. -/
+theorem dot_waveVectorX (k : R) (E : V3 R) :
+    dot s (waveVectorX s k) E = s.mul k (E 0) := by
+  show s.add (s.add (s.mul (waveVectorX s k 0) (E 0))
+      (s.mul (waveVectorX s k 1) (E 1))) (s.mul (waveVectorX s k 2) (E 2))
+    = s.mul k (E 0)
+  rw [waveVectorX_zero, waveVectorX_one, waveVectorX_two, s.zero_mul,
+    s.zero_mul, s.add_zero, s.add_zero]
+
+/-- Faraday mode equation, 2-component: `omega * B 2 = k * E 1`. -/
+theorem pw_faraday_two (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B) :
+    s.mul ω (m.B 2) = s.mul k (m.E 1) := by
+  have h := congrFun hF 2
+  rw [cross_waveVectorX_two] at h
+  exact h.symm
+
+/-- Faraday mode equation, 1-component:
+    `omega * B 1 = -(k * E 2)`. -/
+theorem pw_faraday_one (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B) :
+    s.mul ω (m.B 1) = s.neg (s.mul k (m.E 2)) := by
+  have h := congrFun hF 1
+  rw [cross_waveVectorX_one] at h
+  exact h.symm
+
+/-- Transversality of `B`, derived from the Faraday mode
+    equation: `B 0 = 0` when `omega ≠ 0`. -/
+theorem pw_B_zero (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B)
+    (hω : ω ≠ s.zero) : m.B 0 = s.zero := by
+  have h := congrFun hF 0
+  rw [cross_waveVectorX_zero] at h
+  have h2 : s.mul ω (m.B 0) = s.zero := h.symm
+  cases s.mul_eq_zero _ _ h2 with
+  | inl h => exact absurd h hω
+  | inr h => exact h
+
+/-- Transversality of `E`, derived from the Ampere mode
+    equation: `E 0 = 0` when `mu0 * eps0 * omega ≠ 0`. -/
+theorem pw_E_zero (m : MaxwellSystem d) (k ω : R)
+    (hA : cross s (waveVectorX s k) m.B
+      = (vec3Vops s).scale (s.neg (s.mul (s.mul m.mu0 m.eps0) ω)) m.E)
+    (hX : s.mul (s.mul m.mu0 m.eps0) ω ≠ s.zero) : m.E 0 = s.zero := by
+  have h := congrFun hA 0
+  rw [cross_waveVectorX_zero] at h
+  have h2 : s.mul (s.neg (s.mul (s.mul m.mu0 m.eps0) ω)) (m.E 0) = s.zero :=
+    h.symm
+  rw [← s.neg_mul] at h2
+  have h3 : s.mul (s.mul (s.mul m.mu0 m.eps0) ω) (m.E 0) = s.zero :=
+    pw_eq_zero_of_neg_eq_zero h2
+  cases s.mul_eq_zero _ _ h3 with
+  | inl h => exact absurd h hX
+  | inr h => exact h
+
+/-- The wave vector is perpendicular to `E`: `p • E = 0`. -/
+theorem pw_dot_waveVectorX_E (m : MaxwellSystem d) (k ω : R)
+    (hA : cross s (waveVectorX s k) m.B
+      = (vec3Vops s).scale (s.neg (s.mul (s.mul m.mu0 m.eps0) ω)) m.E)
+    (hX : s.mul (s.mul m.mu0 m.eps0) ω ≠ s.zero) :
+    dot s (waveVectorX s k) m.E = s.zero := by
+  rw [dot_waveVectorX, pw_E_zero m k ω hA hX, s.mul_zero]
+
+/-- The wave vector is perpendicular to `B`: `p • B = 0`. -/
+theorem pw_dot_waveVectorX_B (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B)
+    (hω : ω ≠ s.zero) :
+    dot s (waveVectorX s k) m.B = s.zero := by
+  rw [dot_waveVectorX, pw_B_zero m k ω hF hω, s.mul_zero]
+
+/-- Ampere mode equation, 1-component, with the negation
+    cancelled: `k * B 2 = (mu0 * eps0 * omega) * E 1`. -/
+theorem pw_ampere_one (m : MaxwellSystem d) (k ω : R)
+    (hA : cross s (waveVectorX s k) m.B
+      = (vec3Vops s).scale (s.neg (s.mul (s.mul m.mu0 m.eps0) ω)) m.E) :
+    s.mul k (m.B 2) = s.mul (s.mul (s.mul m.mu0 m.eps0) ω) (m.E 1) := by
+  have h := congrFun hA 1
+  rw [cross_waveVectorX_one] at h
+  have h2 : s.neg (s.mul k (m.B 2))
+      = s.neg (s.mul (s.mul (s.mul m.mu0 m.eps0) ω) (m.E 1)) := by
+    calc s.neg (s.mul k (m.B 2)) = s.mul (s.neg (s.mul (s.mul m.mu0 m.eps0) ω))
+          (m.E 1) := h
+      _ = s.neg (s.mul (s.mul (s.mul m.mu0 m.eps0) ω) (m.E 1)) := by
+          rw [← s.neg_mul]
+  have h3 := congrArg s.neg h2
+  rwa [s.neg_neg, s.neg_neg] at h3
+
+/-- The composed mode equations, before cancellation:
+    `k^2 * E 1 = (mu0 * eps0 * omega^2) * E 1`. -/
+theorem pw_dispersion_mul (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B)
+    (hA : cross s (waveVectorX s k) m.B
+      = (vec3Vops s).scale (s.neg (s.mul (s.mul m.mu0 m.eps0) ω)) m.E) :
+    s.mul (s.mul k k) (m.E 1)
+      = s.mul (s.mul (s.mul m.mu0 m.eps0) (s.mul ω ω)) (m.E 1) := by
+  have hB2 := pw_faraday_two m k ω hF
+  have hA1 := pw_ampere_one m k ω hA
+  calc s.mul (s.mul k k) (m.E 1) = s.mul k (s.mul k (m.E 1)) :=
+        s.mul_assoc k k (m.E 1)
+    _ = s.mul k (s.mul ω (m.B 2)) := by rw [hB2]
+    _ = s.mul (s.mul k ω) (m.B 2) := (s.mul_assoc k ω (m.B 2)).symm
+    _ = s.mul (s.mul ω k) (m.B 2) := by rw [s.mul_comm k ω]
+    _ = s.mul ω (s.mul k (m.B 2)) := s.mul_assoc ω k (m.B 2)
+    _ = s.mul ω (s.mul (s.mul (s.mul m.mu0 m.eps0) ω) (m.E 1)) := by rw [hA1]
+    _ = s.mul (s.mul ω (s.mul (s.mul m.mu0 m.eps0) ω)) (m.E 1) :=
+        (s.mul_assoc ω (s.mul (s.mul m.mu0 m.eps0) ω) (m.E 1)).symm
+    _ = s.mul (s.mul (s.mul (s.mul m.mu0 m.eps0) ω) ω) (m.E 1) := by
+        rw [s.mul_comm ω (s.mul (s.mul m.mu0 m.eps0) ω)]
+    _ = s.mul (s.mul (s.mul m.mu0 m.eps0) (s.mul ω ω)) (m.E 1) := by
+        rw [s.mul_assoc (s.mul m.mu0 m.eps0) ω ω]
+
+/-- The dispersion scalar identity, derived from the two mode
+    equations by cancelling the nonzero component `E 1`:
+    `k^2 = mu0 * eps0 * omega^2`. -/
+theorem pw_dispersion (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B)
+    (hA : cross s (waveVectorX s k) m.B
+      = (vec3Vops s).scale (s.neg (s.mul (s.mul m.mu0 m.eps0) ω)) m.E)
+    (hE1 : m.E 1 ≠ s.zero) :
+    s.mul k k = s.mul (s.mul m.mu0 m.eps0) (s.mul ω ω) :=
+  pw_mul_cancel_right (pw_dispersion_mul m k ω hF hA) hE1
+
+/-- The plane-wave wave-speed fact: a vacuum plane wave in the
+    pilot's Maxwell system satisfies `omega^2 = c^2 * k^2`, with
+    `c` the pilot's wave speed. This is the dispersion relation
+    of Griffiths Chapter 9 in squared form. -/
+theorem pw_wave_speed_sq (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B)
+    (hA : cross s (waveVectorX s k) m.B
+      = (vec3Vops s).scale (s.neg (s.mul (s.mul m.mu0 m.eps0) ω)) m.E)
+    (hE1 : m.E 1 ≠ s.zero)
+    (hprod : s.mul m.mu0 m.eps0 ≠ s.zero) :
+    s.mul ω ω = s.mul (s.mul m.c m.c) (s.mul k k) := by
+  have hd := pw_dispersion m k ω hF hA hE1
+  have hws := wave_speed m hprod
+  have hcalc : s.mul (s.mul m.c m.c) (s.mul k k) = s.mul ω ω := calc
+    s.mul (s.mul m.c m.c) (s.mul k k)
+      = s.mul (s.mul m.c m.c)
+          (s.mul (s.mul m.mu0 m.eps0) (s.mul ω ω)) := by rw [hd]
+    _ = s.mul (s.mul (s.mul m.c m.c) (s.mul m.mu0 m.eps0)) (s.mul ω ω) :=
+        (s.mul_assoc (s.mul m.c m.c) (s.mul m.mu0 m.eps0) (s.mul ω ω)).symm
+    _ = s.mul s.one (s.mul ω ω) := by rw [hws]
+    _ = s.mul ω ω := s.one_mul (s.mul ω ω)
+  exact hcalc.symm
+
+/-- The phase-speed fact, squared form: `(omega / k)^2 = c^2`
+    for `k ≠ 0`. The pilot's scalars carry no square root and
+    no sign for `c`, so the squared form is the statement this
+    file proves; `omega = c * k` up to the sign of the mode is
+    the unsquared reading. -/
+theorem pw_phase_speed_sq (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B)
+    (hA : cross s (waveVectorX s k) m.B
+      = (vec3Vops s).scale (s.neg (s.mul (s.mul m.mu0 m.eps0) ω)) m.E)
+    (hE1 : m.E 1 ≠ s.zero)
+    (hprod : s.mul m.mu0 m.eps0 ≠ s.zero)
+    (hk : k ≠ s.zero) :
+    s.mul (s.mul ω (s.inv k)) (s.mul ω (s.inv k)) = s.mul m.c m.c := by
+  have hsq := pw_wave_speed_sq m k ω hF hA hE1 hprod
+  have hinv : s.mul (s.mul k k) (s.mul (s.inv k) (s.inv k)) = s.one := by
+    calc s.mul (s.mul k k) (s.mul (s.inv k) (s.inv k))
+        = s.mul k (s.mul k (s.mul (s.inv k) (s.inv k))) :=
+          s.mul_assoc k k (s.mul (s.inv k) (s.inv k))
+      _ = s.mul k (s.mul (s.mul k (s.inv k)) (s.inv k)) := by
+          rw [← s.mul_assoc k (s.inv k) (s.inv k)]
+      _ = s.mul k (s.mul s.one (s.inv k)) := by
+          rw [s.mul_inv_cancel k hk]
+      _ = s.mul k (s.inv k) := by rw [s.one_mul]
+      _ = s.one := s.mul_inv_cancel k hk
+  calc s.mul (s.mul ω (s.inv k)) (s.mul ω (s.inv k))
+      = s.mul (s.mul ω ω) (s.mul (s.inv k) (s.inv k)) :=
+        pw_mul_mul_mul ω (s.inv k) ω (s.inv k)
+    _ = s.mul (s.mul (s.mul m.c m.c) (s.mul k k))
+          (s.mul (s.inv k) (s.inv k)) := by rw [hsq]
+    _ = s.mul (s.mul m.c m.c)
+          (s.mul (s.mul k k) (s.mul (s.inv k) (s.inv k))) :=
+        s.mul_assoc (s.mul m.c m.c) (s.mul k k)
+          (s.mul (s.inv k) (s.inv k))
+    _ = s.mul (s.mul m.c m.c) s.one := by rw [hinv]
+    _ = s.mul m.c m.c := s.mul_one (s.mul m.c m.c)
+
+/-- The amplitude relation, squared: the Faraday mode equation
+    gives `omega^2 * (B 2)^2 = k^2 * (E 1)^2`, the component form
+    of `|B| = |E| / c` once the dispersion relation is used. -/
+theorem pw_amplitude_sq (m : MaxwellSystem d) (k ω : R)
+    (hF : cross s (waveVectorX s k) m.E = (vec3Vops s).scale ω m.B) :
+    s.mul (s.mul ω ω) (s.mul (m.B 2) (m.B 2))
+      = s.mul (s.mul k k) (s.mul (m.E 1) (m.E 1)) := by
+  have hB2 := pw_faraday_two m k ω hF
+  calc s.mul (s.mul ω ω) (s.mul (m.B 2) (m.B 2))
+      = s.mul (s.mul ω (m.B 2)) (s.mul ω (m.B 2)) :=
+        pw_mul_mul_mul ω ω (m.B 2) (m.B 2)
+    _ = s.mul (s.mul k (m.E 1)) (s.mul k (m.E 1)) := by rw [hB2]
+    _ = s.mul (s.mul k k) (s.mul (m.E 1) (m.E 1)) :=
+        pw_mul_mul_mul k (m.E 1) k (m.E 1)
+
+end PlaneWaveSpeed
+
+
 /-- Compiled example: the cross product is orthogonal to its first factor. -/
 example {R : Type u} {s : Scalars R} (a b : V3 R) :
     dot s (cross s a b) a = s.zero :=
@@ -446,5 +769,30 @@ example {R : Type u} {s : Scalars R} {v : Vops R (V3 R) s}
 #print axioms gauge_invariance_B
 #print axioms wave_speed
 #print axioms energy_nonneg
+#print axioms pw_sub_zero
+#print axioms pw_zero_sub
+#print axioms pw_sub_self
+#print axioms pw_eq_zero_of_neg_eq_zero
+#print axioms pw_mul_cancel_right
+#print axioms pw_mul_mul_mul
+#print axioms waveVectorX_zero
+#print axioms waveVectorX_one
+#print axioms waveVectorX_two
+#print axioms cross_waveVectorX_zero
+#print axioms cross_waveVectorX_one
+#print axioms cross_waveVectorX_two
+#print axioms dot_waveVectorX
+#print axioms pw_faraday_two
+#print axioms pw_faraday_one
+#print axioms pw_B_zero
+#print axioms pw_E_zero
+#print axioms pw_dot_waveVectorX_E
+#print axioms pw_dot_waveVectorX_B
+#print axioms pw_ampere_one
+#print axioms pw_dispersion_mul
+#print axioms pw_dispersion
+#print axioms pw_wave_speed_sq
+#print axioms pw_phase_speed_sq
+#print axioms pw_amplitude_sq
 
 end LeanEM
